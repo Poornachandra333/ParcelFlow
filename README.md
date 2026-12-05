@@ -16,7 +16,7 @@ ParcelFlow is a planned distributed logistics and shipment tracking platform. It
 - `frontend/` — planned React web applications.
 - `docs/` — architecture and workflow notes.
 
-The service and frontend directories currently contain placeholders only. Application code has not been started.
+The Identity Service is the first implemented service. The other service and frontend directories remain placeholders.
 
 ## Technology direction
 
@@ -34,4 +34,4 @@ Specific framework versions, deployment infrastructure, and messaging technology
 
 ## Development status
 
-This repository contains the initial project foundation and planning documentation. No application services, frontend features, or database migrations have been implemented yet.
+Phase 1 implements the Identity Service; other services and frontend features remain planned.

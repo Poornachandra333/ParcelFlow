@@ -25,7 +25,7 @@ The portals are planned as React applications. They will communicate with backen
 - **Dispatch service** — delivery partner records, shipment assignment, and delivery task coordination.
 - **Notification service** — delivery of shipment-related notifications through channels selected during implementation.
 
-Services are planned as Java applications managed with Maven. No application code or framework configuration is included in this foundation.
+Services are planned as Java applications managed with Maven. The Identity Service is the first service implementation; the other components remain planned.
 
 ## Data ownership and persistence
 
@@ -64,4 +64,4 @@ frontend/
   delivery-partner-portal/
 ```
 
-The directories currently contain only placeholders. No services, frontends, database migrations, or infrastructure have been implemented.
+The Identity Service directory contains its implementation and database migration. The other service and frontend directories contain placeholders only; no other services, frontends, or infrastructure have been implemented.
