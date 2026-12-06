@@ -1,40 +1,38 @@
 # Planned Workflows
 
-These workflows describe intended roles and interactions. They are planning material only; none of the flows are implemented yet.
+These workflows distinguish implemented behavior from planned operations. All backend services are independently runnable; no API Gateway currently fronts them.
 
 ## Customer
 
-1. Register or sign in and access the customer portal.
-2. Create a shipment request with the required sender, recipient, and parcel details.
-3. Review the shipment summary and receive a shipment reference after acceptance.
-4. Open the tracking view to see the current shipment status and available status history.
-5. Receive relevant notifications as the shipment progresses.
-6. Review completed shipments and their final delivery status.
+1. Register through Identity Service; public registration creates a `CUSTOMER` account.
+2. Log in to receive a signed bearer access token.
+3. Optionally request a quote from Pricing Service with package weight, a configured delivery zone, and delivery speed.
+4. Submit recipient, pickup, delivery, package description, and package weight to Shipment Service.
+5. Receive a shipment ID, generated tracking number, and initial `CREATED` booking status.
+6. List or retrieve only shipments associated with the customer ID in the signed token.
 
-Customers should be able to access only their own shipment information.
+Steps 1–6 are supported by the implemented Identity, Pricing, and Shipment APIs. A quote is indicative and is not reserved or persisted. Customer tracking history, notifications, and portals are planned.
 
 ## Administrator
 
-1. Sign in to the administrator portal with an authorized account.
-2. Review operational shipment queues and status exceptions.
-3. Inspect shipment details and resolve permitted data or workflow issues.
-4. Coordinate or update delivery assignments through dispatch operations.
-5. Review tracking progress and investigate delayed or failed deliveries.
-6. Monitor operational activity and relevant notification outcomes.
+1. Obtain an administrator account through a trusted process; public customer registration cannot create one.
+2. Authenticate and receive an Identity Service JWT with the `ADMIN` role.
+3. List shipments or retrieve shipment details using the admin-only Shipment Service endpoints.
+4. Register an existing Identity account whose role is `DELIVERY_PARTNER` in Dispatch. Dispatch verifies the role through Identity and creates a `PENDING` partner profile.
+5. Review the profile and verify or reject it. Verification state and activation are owned by Dispatch, not Identity.
+6. Assign a shipment to a verified, active partner. Dispatch checks that the shipment exists through Shipment's admin API and records the assignment attempt.
+7. Reassign with a required reason, cancel with a reason, or inspect the current record and assignment history.
 
-Administrative actions should be authorized by role and recorded for operational traceability.
+Shipment listing and detail reads, partner verification, assignment, reassignment, cancellation, and assignment history are implemented. Broader operational exception handling, audit across services, and notification review are planned.
 
 ## Delivery partner
 
-1. Sign in to the delivery partner portal with an authorized account.
-2. Review assigned deliveries and the information needed to complete them.
-3. Accept or acknowledge assigned work where the operational policy requires it.
-4. Update delivery progress as milestones occur.
-5. Record a delivery outcome, including an exception when delivery cannot be completed.
-6. Review completed work and any follow-up assignments.
+An administrator or trusted operator must first provision the Identity account with the `DELIVERY_PARTNER` role; the public registration API cannot grant that role. An administrator registers that account in Dispatch, then verifies and activates its Dispatch-owned partner profile. Dispatch does not collect government ID numbers or identity documents.
 
-Partner updates should be attributable to the acting partner and reflected in the shipment's tracking history.
+A partner authenticates with a DELIVERY_PARTNER token. The partner views assignments scoped to the token's numeric `uid`, then accepts or rejects a current assignment. Rejection requires a reason and moves the dispatch to `REASSIGNMENT_REQUIRED`; the prior attempt remains in history. A partner ID in the request body is never used to determine who is acting.
+
+Delivery completion events and tracking history are not implemented. Future partner updates should be attributable to the acting partner and reflected in a separate tracking service.
 
 ## Cross-role shipment lifecycle
 
-A customer request is recorded by the shipment workflow, coordinated for delivery, and updated as operational milestones are reported. The tracking workflow presents the status history to authorized users, while the notification workflow can inform relevant participants when configured events occur. The exact statuses, exception handling, and notification policies remain to be specified.
+Today, customer bookings are stored in Shipment Service, indicative quotes are calculated by Pricing Service, and administrator-managed assignments are persisted in Dispatch Service. The generated tracking number is not backed by tracking events. Delivery milestones, tracking history, notifications, and cross-service exception workflows remain future work.

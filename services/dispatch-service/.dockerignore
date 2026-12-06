@@ -1,0 +1,11 @@
+.git
+.gitignore
+README.md
+pom.xml
+src/
+target/classes/
+target/generated-sources/
+target/maven-archiver/
+target/maven-status/
+target/surefire-reports/
+target/*.jar.original

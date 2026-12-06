@@ -1,0 +1,40 @@
+server:
+  port: 8083
+  error:
+    include-message: never
+    include-exception: false
+    include-stacktrace: never
+
+spring:
+  application:
+    name: pricing-service
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+
+identity:
+  jwt:
+    secret: ${IDENTITY_JWT_SECRET}
+    issuer: ${IDENTITY_JWT_ISSUER:parcelflow-identity}
+
+pricing:
+  currency: ${PRICING_CURRENCY:INR}
+  base-charge: ${PRICING_BASE_CHARGE:50.00}
+  per-kg-charge: ${PRICING_PER_KG_CHARGE:15.00}
+  max-package-weight-kg: ${PRICING_MAX_PACKAGE_WEIGHT_KG:1000.000}
+  zone-charges:
+    LOCAL: ${PRICING_ZONE_LOCAL:0.00}
+    REGIONAL: ${PRICING_ZONE_REGIONAL:40.00}
+    NATIONAL: ${PRICING_ZONE_NATIONAL:100.00}
+  speed-surcharges:
+    STANDARD: ${PRICING_SPEED_STANDARD:0.00}
+    EXPRESS: ${PRICING_SPEED_EXPRESS:75.00}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
