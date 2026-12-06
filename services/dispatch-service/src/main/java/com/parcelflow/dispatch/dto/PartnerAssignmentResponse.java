@@ -10,5 +10,7 @@ public record PartnerAssignmentResponse(
         long shipmentId,
         AssignmentStatus assignmentStatus,
         DispatchStatus dispatchStatus,
-        Instant assignedAt) {
+        Instant assignedAt,
+        long assignedByUserId,
+        ShipmentDetailsSummary shipment) {
 }

@@ -5,6 +5,7 @@ import java.util.List;
 import com.parcelflow.dispatch.dto.AssignmentHistoryResponse;
 import com.parcelflow.dispatch.dto.DispatchResponse;
 import com.parcelflow.dispatch.dto.PartnerAssignmentResponse;
+import com.parcelflow.dispatch.dto.ShipmentDetailsResponse;
 import com.parcelflow.dispatch.entity.AssignmentStatus;
 import com.parcelflow.dispatch.entity.DispatchAssignment;
 import com.parcelflow.dispatch.entity.DispatchRecord;
@@ -42,19 +43,25 @@ public class DispatchCommandService {
     }
 
     @Transactional
-    public DispatchResponse assign(long shipmentId, long partnerUserId, Jwt adminJwt) {
+    public DispatchResponse assign(ShipmentDetailsResponse shipment, long partnerUserId, Jwt adminJwt) {
+        long shipmentId = shipment.id();
         if (dispatchRepository.existsByShipmentId(shipmentId)) {
             throw new DispatchConflictException("Shipment already has a dispatch record");
         }
         PartnerProfile partner = partnerService.requireEligible(partnerUserId);
-        DispatchRecord record = dispatchRepository.saveAndFlush(new DispatchRecord(shipmentId));
+        DispatchRecord record = dispatchRepository.saveAndFlush(new DispatchRecord(shipmentId, shipment.summary()));
         record.assignTo(partner.getIdentityUserId());
         assignmentRepository.save(new DispatchAssignment(record, partnerUserId, JwtUserId.from(adminJwt)));
         return toResponse(record);
     }
 
     @Transactional
-    public DispatchResponse reassign(long shipmentId, long partnerUserId, String reason, Jwt adminJwt) {
+    public DispatchResponse reassign(
+            ShipmentDetailsResponse shipment,
+            long partnerUserId,
+            String reason,
+            Jwt adminJwt) {
+        long shipmentId = shipment.id();
         DispatchRecord record = dispatchRepository.findByShipmentId(shipmentId)
                 .orElseThrow(DispatchNotFoundException::new);
         if (record.getStatus() == DispatchStatus.CANCELLED) {
@@ -65,6 +72,7 @@ public class DispatchCommandService {
                         record.getId(), ACTIVE_ASSIGNMENT_STATUSES)
                 .ifPresent(assignment -> assignment.supersede(reason));
         record.reassignTo(partner.getIdentityUserId(), reason);
+        record.updateShipmentSnapshot(shipment.summary());
         assignmentRepository.save(new DispatchAssignment(record, partnerUserId, JwtUserId.from(adminJwt)));
         return toResponse(record);
     }
@@ -169,6 +177,7 @@ public class DispatchCommandService {
                 record.getStatus(),
                 record.getCurrentPartnerId(),
                 record.getLastChangeReason(),
+                record.getShipmentSummary(),
                 record.getCreatedAt(),
                 record.getUpdatedAt());
     }
@@ -191,6 +200,8 @@ public class DispatchCommandService {
                 record.getShipmentId(),
                 assignment.getStatus(),
                 record.getStatus(),
-                assignment.getAssignedAt());
+                assignment.getAssignedAt(),
+                assignment.getAssignedByUserId(),
+                record.getShipmentSummary());
     }
 }

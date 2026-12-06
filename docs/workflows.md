@@ -1,38 +1,52 @@
-# Planned Workflows
-
-These workflows distinguish implemented behavior from planned operations. All backend services are independently runnable; no API Gateway currently fronts them.
+# ParcelFlow Workflows
 
 ## Customer
 
-1. Register through Identity Service; public registration creates a `CUSTOMER` account.
-2. Log in to receive a signed bearer access token.
-3. Optionally request a quote from Pricing Service with package weight, a configured delivery zone, and delivery speed.
-4. Submit recipient, pickup, delivery, package description, and package weight to Shipment Service.
-5. Receive a shipment ID, generated tracking number, and initial `CREATED` booking status.
-6. List or retrieve only shipments associated with the customer ID in the signed token.
+1. Register using `POST /api/auth/register`. Public registration creates a CUSTOMER account only.
+2. Log in using `POST /api/auth/login` and use the signed bearer token for later calls.
+3. Optionally request a quote with `POST /api/pricing/quote`. Pricing is indicative and is not reserved or persisted.
+4. Book a shipment with `POST /api/shipments`. The service derives `customerId` from the verified JWT and returns a generated tracking number with booking status `CREATED`.
+5. View owned bookings using `GET /api/shipments`; open one with `GET /api/shipments/{id}`. Shipment and tracking reads are scoped to the signed user ID.
+6. Follow the event timeline with `GET /api/tracking/shipments/{shipmentId}`. Dispatch assignment events and subsequent partner status updates are kept separate from the original booking record.
+7. When delivery code verification is needed, request a code using `POST /api/accountability/shipments/{shipmentId}/delivery-otp` and give it to the delivery partner through the intended delivery process. The API returns the code to the authenticated customer caller; no SMS/email delivery is implemented.
+8. Open and review disputes through the customer accountability endpoints. Review updates and audit data are stored by Accountability.
+9. Read and mark in-app notifications through `/api/notifications`.
 
-Steps 1–6 are supported by the implemented Identity, Pricing, and Shipment APIs. A quote is indicative and is not reserved or persisted. Customer tracking history, notifications, and portals are planned.
+The customer portal provides registration/login, quote and booking forms, shipment list/details, timeline display, dispute and delivery-code interactions, and notifications. It is a frontend foundation; live cross-service completion has not been verified.
 
 ## Administrator
 
-1. Obtain an administrator account through a trusted process; public customer registration cannot create one.
-2. Authenticate and receive an Identity Service JWT with the `ADMIN` role.
-3. List shipments or retrieve shipment details using the admin-only Shipment Service endpoints.
-4. Register an existing Identity account whose role is `DELIVERY_PARTNER` in Dispatch. Dispatch verifies the role through Identity and creates a `PENDING` partner profile.
-5. Review the profile and verify or reject it. Verification state and activation are owned by Dispatch, not Identity.
-6. Assign a shipment to a verified, active partner. Dispatch checks that the shipment exists through Shipment's admin API and records the assignment attempt.
-7. Reassign with a required reason, cancel with a reason, or inspect the current record and assignment history.
+1. Obtain an ADMIN identity through a trusted operator process. Public customer registration cannot assign privileged roles.
+2. Sign in through Identity. The API Gateway routes requests but services validate the token themselves.
+3. Review shipment records through Shipment's admin endpoints.
+4. Register an existing DELIVERY_PARTNER identity using `POST /api/admin/partners`. Dispatch verifies the role through Identity, then creates a pending partner profile.
+5. Review the profile and verify/reject it. Activation is an explicit Dispatch-owned state.
+6. Assign a shipment using `POST /api/admin/dispatch/{shipmentId}/assign`; reassignments and cancellation require a reason and preserve assignment history.
+7. Review disputes and notification activity through the admin-only APIs and portal.
 
-Shipment listing and detail reads, partner verification, assignment, reassignment, cancellation, and assignment history are implemented. Broader operational exception handling, audit across services, and notification review are planned.
+Admin identities and delivery-partner identities are not created by the public registration API. An external trusted provisioning procedure is still required.
 
 ## Delivery partner
 
-An administrator or trusted operator must first provision the Identity account with the `DELIVERY_PARTNER` role; the public registration API cannot grant that role. An administrator registers that account in Dispatch, then verifies and activates its Dispatch-owned partner profile. Dispatch does not collect government ID numbers or identity documents.
+1. A trusted operator provisions an Identity account with `DELIVERY_PARTNER`. An administrator registers, verifies and activates the corresponding Dispatch profile.
+2. Sign in and view only the authenticated partner's assignments using `/api/partner/assignments`.
+3. Accept or reject an assignment. A rejection includes a reason; the partner ID is derived from the JWT, never from the body.
+4. Use the assignment's stored shipment snapshot to prepare delivery without direct database access to Shipment.
+5. Record status changes using `POST /api/tracking/shipments/{shipmentId}/events`. Tracking verifies the active partner assignment and validates event transitions.
+6. Request a customer in-app update using `POST /api/notifications/shipment-updates` after an event is saved. Notification checks that the latest tracking event was recorded by this partner and that the assignment is still active; duplicate event notifications are constrained in its own database.
+7. Submit delivery proof metadata using the Accountability API. A `DELIVERED` tracking event is accepted only after the delivery code has been verified.
 
-A partner authenticates with a DELIVERY_PARTNER token. The partner views assignments scoped to the token's numeric `uid`, then accepts or rejects a current assignment. Rejection requires a reason and moves the dispatch to `REASSIGNMENT_REQUIRED`; the prior attempt remains in history. A partner ID in the request body is never used to determine who is acting.
+## Service ownership through the lifecycle
 
-Delivery completion events and tracking history are not implemented. Future partner updates should be attributable to the acting partner and reflected in a separate tracking service.
+```text
+Identity: account and access token
+Pricing: indicative calculation
+Shipment: booking and customer ownership
+Dispatch: partner verification, assignment and assignment history
+Tracking: chronological operational events
+Accountability: delivery verification, proof metadata, dispute and audit records
+Notification: in-app user messages
+Gateway: routing and CORS, not business authorization
+```
 
-## Cross-role shipment lifecycle
-
-Today, customer bookings are stored in Shipment Service, indicative quotes are calculated by Pricing Service, and administrator-managed assignments are persisted in Dispatch Service. The generated tracking number is not backed by tracking events. Delivery milestones, tracking history, notifications, and cross-service exception workflows remain future work.
+These are synchronous REST interactions. There is no Kafka/Redis event stream, automatic retry, email/SMS delivery, real-time GPS feed, carrier integration, or atomic transaction spanning services.

@@ -1,0 +1,35 @@
+server:
+  port: ${SERVER_PORT:8087}
+
+spring:
+  application:
+    name: notification-service
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:mysql://localhost:3306/notification_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${NOTIFICATION_DB_USERNAME:notification_app}
+    password: ${NOTIFICATION_DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+identity:
+  jwt:
+    secret: ${IDENTITY_JWT_SECRET:}
+    issuer: ${IDENTITY_JWT_ISSUER:parcelflow-identity}
+
+integrations:
+  identity-service-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+  dispatch-service-url: ${DISPATCH_SERVICE_URL:http://localhost:8084}
+  tracking-service-url: ${TRACKING_SERVICE_URL:http://localhost:8085}
+  connect-timeout: ${SERVICE_CONNECT_TIMEOUT:2s}
+  read-timeout: ${SERVICE_READ_TIMEOUT:3s}
+  allow-internal-http: ${PARCELFLOW_ALLOW_INTERNAL_HTTP:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

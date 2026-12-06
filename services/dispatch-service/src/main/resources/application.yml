@@ -38,6 +38,7 @@ integrations:
   shipment-service-url: ${SHIPMENT_SERVICE_URL:http://localhost:8082}
   connect-timeout: ${SERVICE_CLIENT_CONNECT_TIMEOUT:2s}
   read-timeout: ${SERVICE_CLIENT_READ_TIMEOUT:3s}
+  allow-internal-http: ${PARCELFLOW_ALLOW_INTERNAL_HTTP:false}
 
 management:
   endpoints:

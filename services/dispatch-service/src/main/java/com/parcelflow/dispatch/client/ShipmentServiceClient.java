@@ -1,5 +1,6 @@
 package com.parcelflow.dispatch.client;
 
+import com.parcelflow.dispatch.dto.ShipmentDetailsResponse;
 import com.parcelflow.dispatch.exception.DispatchShipmentNotFoundException;
 import com.parcelflow.dispatch.exception.DownstreamServiceException;
 import org.springframework.http.HttpHeaders;
@@ -17,13 +18,13 @@ public class ShipmentServiceClient {
         this.restClient = shipmentServiceRestClient;
     }
 
-    public void verifyShipmentExists(long shipmentId, String accessToken) {
+    public ShipmentDetailsResponse getShipment(long shipmentId, String accessToken) {
         try {
-            restClient.get()
+            return restClient.get()
                     .uri("/api/admin/shipments/{id}", shipmentId)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .retrieve()
-                    .toBodilessEntity();
+                    .body(ShipmentDetailsResponse.class);
         } catch (HttpClientErrorException.NotFound exception) {
             throw new DispatchShipmentNotFoundException();
         } catch (RestClientException exception) {

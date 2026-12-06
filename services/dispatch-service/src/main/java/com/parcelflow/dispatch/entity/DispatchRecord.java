@@ -1,7 +1,9 @@
 package com.parcelflow.dispatch.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
+import com.parcelflow.dispatch.dto.ShipmentDetailsSummary;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -35,6 +37,30 @@ public class DispatchRecord {
     @Column(name = "last_change_reason", length = 500)
     private String lastChangeReason;
 
+    @Column(name = "tracking_number", length = 34)
+    private String trackingNumber;
+
+    @Column(name = "customer_id")
+    private Long customerId;
+
+    @Column(name = "recipient_full_name", length = 120)
+    private String recipientFullName;
+
+    @Column(name = "recipient_phone_number", length = 32)
+    private String recipientPhoneNumber;
+
+    @Column(name = "pickup_address", length = 500)
+    private String pickupAddress;
+
+    @Column(name = "delivery_address", length = 500)
+    private String deliveryAddress;
+
+    @Column(name = "package_description", length = 500)
+    private String packageDescription;
+
+    @Column(name = "package_weight_kg", precision = 8, scale = 3)
+    private BigDecimal packageWeightKg;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -50,9 +76,10 @@ public class DispatchRecord {
     protected DispatchRecord() {
     }
 
-    public DispatchRecord(long shipmentId) {
+    public DispatchRecord(long shipmentId, ShipmentDetailsSummary shipment) {
         this.shipmentId = shipmentId;
         this.status = DispatchStatus.UNASSIGNED;
+        updateShipmentSnapshot(shipment);
     }
 
     public void assignTo(long partnerUserId) {
@@ -80,6 +107,29 @@ public class DispatchRecord {
         currentPartnerId = null;
         status = DispatchStatus.CANCELLED;
         lastChangeReason = reason.trim();
+    }
+
+    public void updateShipmentSnapshot(ShipmentDetailsSummary shipment) {
+        customerId = shipment.customerId();
+        trackingNumber = shipment.trackingNumber();
+        recipientFullName = shipment.recipientFullName();
+        recipientPhoneNumber = shipment.recipientPhoneNumber();
+        pickupAddress = shipment.pickupAddress();
+        deliveryAddress = shipment.deliveryAddress();
+        packageDescription = shipment.packageDescription();
+        packageWeightKg = shipment.packageWeightKg();
+    }
+
+    public ShipmentDetailsSummary getShipmentSummary() {
+        return new ShipmentDetailsSummary(
+                customerId,
+                trackingNumber,
+                recipientFullName,
+                recipientPhoneNumber,
+                pickupAddress,
+                deliveryAddress,
+                packageDescription,
+                packageWeightKg);
     }
 
     public Long getId() {

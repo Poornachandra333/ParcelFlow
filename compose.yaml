@@ -1,0 +1,351 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    volumes:
+      - parcelflow-mysql-data:/var/lib/mysql
+    networks:
+      - db-identity
+      - db-shipment
+      - db-dispatch
+      - db-tracking
+      - db-accountability
+      - db-notification
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping --silent -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  database-provisioner:
+    image: mysql:8.0
+    entrypoint: ["/bin/sh", "/scripts/init-databases.sh"]
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
+      SHIPMENT_DB_PASSWORD: ${SHIPMENT_DB_PASSWORD:?Set SHIPMENT_DB_PASSWORD in .env}
+      DISPATCH_DB_PASSWORD: ${DISPATCH_DB_PASSWORD:?Set DISPATCH_DB_PASSWORD in .env}
+      TRACKING_DB_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD in .env}
+      ACCOUNTABILITY_DB_PASSWORD: ${ACCOUNTABILITY_DB_PASSWORD:?Set ACCOUNTABILITY_DB_PASSWORD in .env}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
+    volumes:
+      - ./docker/mysql/init-databases.sh:/scripts/init-databases.sh:ro
+    networks:
+      - db-identity
+      - db-shipment
+      - db-dispatch
+      - db-tracking
+      - db-accountability
+      - db-notification
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  identity-service:
+    build:
+      context: ./services/identity-service
+    environment:
+      SERVER_PORT: 8081
+      IDENTITY_DB_URL: jdbc:mysql://mysql:3306/identity_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      IDENTITY_DB_USERNAME: identity_app
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?Set IDENTITY_JWT_SECRET in .env}
+      IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-parcelflow-identity}
+    networks: [backend, db-identity]
+    depends_on:
+      database-provisioner:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8081/actuator/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 45s
+    restart: unless-stopped
+
+  shipment-service:
+    build:
+      context: ./services/shipment-service
+    environment:
+      SERVER_PORT: 8082
+      SHIPMENT_DB_URL: jdbc:mysql://mysql:3306/shipment_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SHIPMENT_DB_USERNAME: shipment_app
+      SHIPMENT_DB_PASSWORD: ${SHIPMENT_DB_PASSWORD:?Set SHIPMENT_DB_PASSWORD in .env}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?Set IDENTITY_JWT_SECRET in .env}
+      IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-parcelflow-identity}
+    networks: [backend, db-shipment]
+    depends_on:
+      database-provisioner:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8082/actuator/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 45s
+    restart: unless-stopped
+
+  pricing-service:
+    build:
+      context: ./services/pricing-service
+    environment:
+      SERVER_PORT: 8083
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?Set IDENTITY_JWT_SECRET in .env}
+      IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-parcelflow-identity}
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8083/actuator/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 45s
+    restart: unless-stopped
+
+  dispatch-service:
+    build:
+      context: ./services/dispatch-service
+    environment:
+      SERVER_PORT: 8084
+      DISPATCH_DB_URL: jdbc:mysql://mysql:3306/dispatch_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DISPATCH_DB_USERNAME: dispatch_app
+      DISPATCH_DB_PASSWORD: ${DISPATCH_DB_PASSWORD:?Set DISPATCH_DB_PASSWORD in .env}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?Set IDENTITY_JWT_SECRET in .env}
+      IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-parcelflow-identity}
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      SHIPMENT_SERVICE_URL: http://shipment-service:8082
+      PARCELFLOW_ALLOW_INTERNAL_HTTP: "true"
+    networks: [backend, db-dispatch]
+    depends_on:
+      database-provisioner:
+        condition: service_completed_successfully
+      identity-service:
+        condition: service_healthy
+      shipment-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8084/actuator/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 45s
+    restart: unless-stopped
+
+  tracking-service:
+    build:
+      context: ./services/tracking-service
+    environment:
+      SERVER_PORT: 8085
+      TRACKING_DB_URL: jdbc:mysql://mysql:3306/tracking_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      TRACKING_DB_USERNAME: tracking_app
+      TRACKING_DB_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD in .env}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?Set IDENTITY_JWT_SECRET in .env}
+      IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-parcelflow-identity}
+      SHIPMENT_SERVICE_URL: http://shipment-service:8082
+      DISPATCH_SERVICE_URL: http://dispatch-service:8084
+      ACCOUNTABILITY_SERVICE_URL: http://accountability-service:8086
+      PARCELFLOW_ALLOW_INTERNAL_HTTP: "true"
+    networks: [backend, db-tracking]
+    depends_on:
+      database-provisioner:
+        condition: service_completed_successfully
+      shipment-service:
+        condition: service_healthy
+      dispatch-service:
+        condition: service_healthy
+      accountability-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8085/actuator/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 45s
+    restart: unless-stopped
+
+  accountability-service:
+    build:
+      context: ./services/accountability-service
+    environment:
+      SERVER_PORT: 8086
+      ACCOUNTABILITY_DB_URL: jdbc:mysql://mysql:3306/accountability_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      ACCOUNTABILITY_DB_USERNAME: accountability_app
+      ACCOUNTABILITY_DB_PASSWORD: ${ACCOUNTABILITY_DB_PASSWORD:?Set ACCOUNTABILITY_DB_PASSWORD in .env}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?Set IDENTITY_JWT_SECRET in .env}
+      IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-parcelflow-identity}
+      SHIPMENT_SERVICE_URL: http://shipment-service:8082
+      DISPATCH_SERVICE_URL: http://dispatch-service:8084
+      PARCELFLOW_ALLOW_INTERNAL_HTTP: "true"
+    networks: [backend, db-accountability]
+    depends_on:
+      database-provisioner:
+        condition: service_completed_successfully
+      shipment-service:
+        condition: service_healthy
+      dispatch-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8086/actuator/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 45s
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: ./services/notification-service
+    environment:
+      SERVER_PORT: 8087
+      NOTIFICATION_DB_URL: jdbc:mysql://mysql:3306/notification_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      NOTIFICATION_DB_USERNAME: notification_app
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?Set IDENTITY_JWT_SECRET in .env}
+      IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-parcelflow-identity}
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      DISPATCH_SERVICE_URL: http://dispatch-service:8084
+      TRACKING_SERVICE_URL: http://tracking-service:8085
+      PARCELFLOW_ALLOW_INTERNAL_HTTP: "true"
+    networks: [backend, db-notification]
+    depends_on:
+      database-provisioner:
+        condition: service_completed_successfully
+      identity-service:
+        condition: service_healthy
+      dispatch-service:
+        condition: service_healthy
+      tracking-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8087/actuator/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 45s
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+    environment:
+      SERVER_PORT: 8080
+      IDENTITY_UPSTREAM_URL: http://identity-service:8081
+      SHIPMENT_UPSTREAM_URL: http://shipment-service:8082
+      PRICING_UPSTREAM_URL: http://pricing-service:8083
+      DISPATCH_UPSTREAM_URL: http://dispatch-service:8084
+      TRACKING_UPSTREAM_URL: http://tracking-service:8085
+      ACCOUNTABILITY_UPSTREAM_URL: http://accountability-service:8086
+      NOTIFICATION_UPSTREAM_URL: http://notification-service:8087
+      CUSTOMER_PORTAL_ORIGIN: http://localhost:5173
+      ADMIN_PORTAL_ORIGIN: http://localhost:5174
+      PARTNER_PORTAL_ORIGIN: http://localhost:5175
+    ports:
+      - "8088:8080"
+    networks: [backend, edge]
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      shipment-service:
+        condition: service_healthy
+      pricing-service:
+        condition: service_healthy
+      dispatch-service:
+        condition: service_healthy
+      tracking-service:
+        condition: service_healthy
+      accountability-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  customer-portal:
+    build:
+      context: ./frontend
+      dockerfile: customer-portal/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8088}
+    ports:
+      - "5173:80"
+    networks: [edge]
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/"]
+      interval: 15s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  admin-portal:
+    build:
+      context: ./frontend
+      dockerfile: admin-portal/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8088}
+    ports:
+      - "5174:80"
+    networks: [edge]
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/"]
+      interval: 15s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  delivery-partner-portal:
+    build:
+      context: ./frontend
+      dockerfile: delivery-partner-portal/Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8088}
+    ports:
+      - "5175:80"
+    networks: [edge]
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/"]
+      interval: 15s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  parcelflow-mysql-data:
+
+networks:
+  backend:
+    internal: true
+  edge: {}
+  db-identity:
+    internal: true
+  db-shipment:
+    internal: true
+  db-dispatch:
+    internal: true
+  db-tracking:
+    internal: true
+  db-accountability:
+    internal: true
+  db-notification:
+    internal: true

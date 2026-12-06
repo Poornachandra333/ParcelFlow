@@ -1,105 +1,108 @@
 # ParcelFlow Architecture
 
-## Product scope
+## System overview
 
-ParcelFlow is a distributed logistics platform delivered as independently runnable Spring Boot services. Identity, shipment booking, configurable pricing quotes, and dispatch assignment are implemented. Tracking history, accountability/audit, notifications, the API Gateway, and portals remain planned.
+ParcelFlow is a multi-service logistics application. Each backend is an independently built Spring Boot application. The API Gateway provides a single browser-facing route, while services remain responsible for validating JWTs and enforcing their own authorization rules.
 
-## Implemented service boundaries
+```text
+Customer, Admin, Delivery Partner portals
+                  |
+             API Gateway
+       /       |       |       \
+  Identity  Shipment  Pricing  Dispatch
+                               /   |   \
+                         Tracking Accountability Notification
+```
 
-### Identity Service
+The arrows describe HTTP integrations, not shared transactions. Each stateful service owns its schema, Flyway migrations, and application database user. No service reads another service's tables.
 
-- Owns customer accounts, BCrypt password hashes, login, and JWT issuance.
-- Uses Spring Boot 3.5 / Java 21 and listens on port `8081`.
-- Persists only in MySQL 8 `identity_db`; migrations are under `services/identity-service/src/main/resources/db/migration`.
-- Public registration assigns the `CUSTOMER` role. Administrative and delivery-partner account provisioning is not exposed as a public API.
-- Exposes `GET /api/admin/users/{id}` to ADMIN callers as a minimal role/name lookup used by Dispatch partner onboarding. It returns no credentials or password data.
+## Service responsibilities
 
-### Shipment Service
+| Service | Port | Owns | Database |
+| --- | ---: | --- | --- |
+| Identity | 8081 | Customer accounts, password hashes, login, signed tokens | `identity_db` |
+| Shipment | 8082 | Shipment booking and customer/admin shipment queries | `shipment_db` |
+| Pricing | 8083 | Configurable, stateless price quotes | None |
+| Dispatch | 8084 | Partner profiles, verification, assignments, assignment attempts and shipment snapshot for assigned partners | `dispatch_db` |
+| Tracking | 8085 | Shipment status events and role-scoped timelines | `tracking_db` |
+| Accountability | 8086 | Hashed one-time delivery codes, proof metadata, disputes and audit records | `accountability_db` |
+| Notification | 8087 | In-app notifications and partner-triggered shipment update records | `notification_db` |
+| API Gateway | 8088 host / 8080 container | HTTP routing and browser-origin CORS policy | None |
 
-- Owns shipment creation and customer/admin shipment queries.
-- Uses Spring Boot 3.5 / Java 21 and listens on port `8082`.
-- Persists only in MySQL 8 `shipment_db`; migrations are under `services/shipment-service/src/main/resources/db/migration`.
-- Derives `customer_id` from the signed JWT `uid` claim and scopes customer reads by both shipment ID and customer ID.
-- Admin shipment routes require the JWT `ADMIN` role.
-- Shipment records begin at `CREATED`; generated tracking numbers are identifiers only, not a tracking-history implementation.
+The Customer, Admin and Delivery Partner React applications are JavaScript/Vite portals on host ports 5173, 5174 and 5175. In Compose they are static Nginx containers.
 
-### Pricing Service
+## Service communication
 
-- Calculates stateless quotes using configurable base, per-kilogram, delivery-zone, and delivery-speed charges.
-- Uses configured delivery-zone bands rather than claiming real geographic distance.
-- Requires a CUSTOMER JWT for `POST /api/pricing/quote`; exposes only the Actuator health endpoint publicly.
-- Does not persist quote results or own a database. This avoids unnecessary storage for reproducible calculations from current configuration.
+- Dispatch calls Identity to check the role of a partner being onboarded and Shipment to validate shipments before assignment. It forwards the caller's validated bearer token.
+- Tracking calls Shipment and Dispatch for customer/admin ownership or partner assignment checks. It calls Accountability before accepting a `DELIVERED` event.
+- Accountability checks Shipment ownership and Dispatch assignment before handling customer/partner actions.
+- Notification checks Identity for admin-recipient validation and calls Dispatch and Tracking to ensure a partner notification corresponds to that partner's latest persisted event and active assignment.
+- The Gateway routes `/api/**` requests to their owners. Authorization still happens in each service. Only the Gateway is intended to receive browser traffic.
+- REST clients have bounded connect/read timeouts. Non-loopback HTTP service URLs are rejected unless the explicit `PARCELFLOW_ALLOW_INTERNAL_HTTP` setting is enabled for an isolated internal network. Compose enables that setting only on its backend network.
 
-### Dispatch Service
+There is no Kafka, Redis, service registry, shared database transaction, or email/SMS provider. Partner status changes and their in-app notification are separate HTTP requests; no event broker guarantees delivery.
 
-- Owns delivery-partner profiles, dispatch state, and preserved assignment-attempt history in MySQL 8 `dispatch_db`.
-- Uses port `8084`; Flyway migrations are under `services/dispatch-service/src/main/resources/db/migration`.
-- Requires ADMIN for partner administration and dispatch management; DELIVERY_PARTNER for their own assignments and responses.
-- Verifies that an onboarding identity has the `DELIVERY_PARTNER` role through Identity's admin lookup API. An admin then verifies or rejects the Dispatch-owned profile. Identity role provisioning remains a trusted operational process; public customer registration cannot create partner roles.
-- Before assignment, checks shipment existence through Shipment's ADMIN endpoint. It forwards the caller's validated bearer token with bounded connection/read timeouts and never queries Shipment or Identity databases directly.
-- Assignment state transitions are enforced in the service layer, with optimistic locking and a unique dispatch record per shipment.
+## Authentication and authorization
 
-### Planned components
+Identity signs HS256 access tokens using the UTF-8 bytes of `IDENTITY_JWT_SECRET` (at least 32 bytes). Tokens carry issuer `parcelflow-identity` by default, an email subject, numeric `uid`, `name`, a `roles` string array, issue time and expiry. All token-consuming services must receive the same secret and issuer and validate the signature, issuer and time claims.
 
-Tracking history, accountability/audit, notifications, an API gateway, and customer/admin/delivery-partner frontends are not implemented. Kafka and Redis are future integration options, not current dependencies.
+Public registration always creates a `CUSTOMER`. ADMIN and DELIVERY_PARTNER identity roles require trusted operational provisioning. Dispatch independently verifies and activates a partner profile.
 
-## Authentication contract
+- Customers can only access shipments and timelines owned by their signed `uid`.
+- Admin routes require `ADMIN`.
+- Partner assignment and tracking operations require a signed `DELIVERY_PARTNER` identity and an active assignment for that same user.
+- Client-supplied user IDs or roles never determine the acting identity.
+- Passwords are stored as BCrypt hashes. Delivery codes are hashed, expire, and have a limited verification-attempt count.
 
-Identity signs JWTs using HS256 and the UTF-8 bytes of `IDENTITY_JWT_SECRET`. The secret must be at least 32 bytes. Identity sets issuer `parcelflow-identity` by default, subject to the account email, numeric `uid`, `name`, `roles` as a string array, `iat`, and `exp`.
-
-Shipment, Pricing, and Dispatch use the same secret and issuer configuration, validate HS256 signatures and standard issuer/time claims, and map the known roles `CUSTOMER`, `ADMIN`, and `DELIVERY_PARTNER` to Spring Security authorities. All processes must receive exactly the same environment secret and issuer. Services trust identity claims only after signature validation; customer and partner IDs are derived from the signed numeric `uid`.
+The Gateway allows only the configured customer/admin/partner portal origins, methods and headers. Credentials are not sent as cross-origin cookies. Portals currently keep access tokens in `sessionStorage`; production deployments should assess a same-site secure-cookie/BFF design and further XSS controls.
 
 ## Data ownership
 
-Each stateful service has an independent database, migration history, and application account. Identity owns `identity_db`; Shipment owns `shipment_db`; Dispatch owns `dispatch_db`. Pricing is stateless and has no database. Shipment and Dispatch store external identity/shipment IDs as identifiers only. Direct cross-service table access and cross-database foreign keys are prohibited.
+```text
+identity_db       identity accounts and password hashes
+shipment_db       shipment bookings
+dispatch_db       partner profiles and assignment records/history
+tracking_db       shipment events
+accountability_db delivery-code hashes, proof metadata, disputes, audit records
+notification_db   per-user in-app notifications
+```
 
-Synchronous communication uses explicit REST contracts and configurable URLs. Dispatch calls Identity for a safe admin-only identity role lookup and Shipment for shipment existence. Client connect/read timeouts are configurable. There are no retries, service registry, shared transactions, or Kafka dependency.
+Pricing and Gateway are stateless. Cross-service IDs are opaque identifiers; there are no cross-database foreign keys. Compose uses a persistent MySQL 8 volume and separate per-service DB networks/users. The provisioning script uses `CREATE DATABASE IF NOT EXISTS` and does not drop schemas or records. It updates app-user passwords to the current local `.env` values on startup.
+
+Flyway owns schema creation and Hibernate validates mappings (`ddl-auto: validate`). Current app DB users need Flyway DDL privileges. For production, separate migration credentials from runtime credentials and use a managed secrets provider.
+
+## Ports and health
+
+| Component | Port | Health endpoint |
+| --- | ---: | --- |
+| Identity | 8081 | `/actuator/health` |
+| Shipment | 8082 | `/actuator/health` |
+| Pricing | 8083 | `/actuator/health` |
+| Dispatch | 8084 | `/actuator/health` |
+| Tracking | 8085 | `/actuator/health` |
+| Accountability | 8086 | `/actuator/health` |
+| Notification | 8087 | `/actuator/health` |
+| Gateway | 8088 on host | `/actuator/health` |
+
+The Gateway maps host port 8088 to container port 8080 because port 8080 may be occupied on the local Windows development machine.
 
 ## Technology
 
 - Java 21, Spring Boot 3.5, Maven
-- Spring Web, Spring Security OAuth2 Resource Server, Spring Data JPA / Hibernate
-- MySQL 8, MySQL Connector/J, Flyway
-- Spring Boot Actuator health endpoints
-- BCrypt and HS256 JWTs
+- Spring Web, Spring Security OAuth2 Resource Server, Spring Data JPA/Hibernate
+- MySQL 8, MySQL Connector/J, Flyway, Actuator
+- HS256 JWTs and BCrypt
+- Spring Cloud Gateway
+- JavaScript, React, Vite, Tailwind CSS, Axios and Nginx
+- Dockerfiles and Docker Compose for a local multi-service topology
 
-## Local ports and health
+## Boundaries and limitations
 
-| Service | Port | Health endpoint |
-| --- | ---: | --- |
-| Identity Service | 8081 | `/actuator/health` |
-| Shipment Service | 8082 | `/actuator/health` |
-| Pricing Service | 8083 | `/actuator/health` |
-| Dispatch Service | 8084 | `/actuator/health` |
-
-Port 8081 is used by Identity because port 8080 may be occupied by Oracle TNS Listener on the development machine. Service ports and credentials are configured separately.
-
-## Security and operations
-
-- API authorization is stateless and role-based; no permissive CORS configuration is currently enabled.
-- Credentials and signing secrets are supplied through process environment variables and must not be committed.
-- Actuator exposes only health and hides health details from unauthenticated callers.
-- Runtime database behavior requires local MySQL 8 and credentials; Maven packaging alone does not prove migrations or connectivity.
-- Runtime app users currently require schema privileges for Flyway. Production should use a separate migration identity and a more restrictive runtime grant.
-- Dispatch calls to Identity and Shipment use the same incoming ADMIN bearer token and do not log it. Integration base URLs and timeouts are environment-configurable; non-loopback URLs must use HTTPS.
-- The API Gateway remains a placeholder. Services can be called independently; a Gateway should be added when edge routing and deployment topology are defined.
-
-## Repository layout
-
-```text
-services/
-  identity-service/    # Implemented
-  shipment-service/    # Implemented
-  pricing-service/     # Implemented, stateless quote calculation
-  dispatch-service/    # Implemented, verified partner dispatch
-  api-gateway/         # Planned
-  tracking-service/    # Planned
-  notification-service/# Planned
-frontend/
-  customer-portal/     # Planned
-  admin-portal/        # Planned
-  delivery-partner-portal/ # Planned
-docs/
-```
-
-Services build and run independently. There is no Compose environment because the local MySQL instance and its credential bootstrap are managed outside the application containers.
+- Pricing is illustrative, zone-based and configuration-driven; it does not calculate map distance or persist quotes.
+- Tracking records milestones, but there is no GPS stream or event broker.
+- The delivery code is returned to the authenticated customer caller; no SMS/email sender exists.
+- Proof is metadata only; there is no file upload or object storage.
+- Notifications are in-app only. A partner portal explicitly requests one after saving a tracking event.
+- The portals are working product foundations; no browser end-to-end or live integration flow has been verified here.
+- Code packaging and frontend builds do not prove MySQL connectivity, Flyway startup, Compose health, or multi-service behavior.
+- Production still needs operational role provisioning, external secret management, rate limiting, structured observability, backup/restore drills and production-grade browser/session protections.

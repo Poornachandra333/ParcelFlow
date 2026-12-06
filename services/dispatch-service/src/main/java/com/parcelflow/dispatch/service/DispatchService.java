@@ -7,6 +7,7 @@ import com.parcelflow.dispatch.client.ShipmentServiceClient;
 import com.parcelflow.dispatch.dto.AssignmentHistoryResponse;
 import com.parcelflow.dispatch.dto.DispatchResponse;
 import com.parcelflow.dispatch.dto.PartnerAssignmentResponse;
+import com.parcelflow.dispatch.dto.ShipmentDetailsResponse;
 import com.parcelflow.dispatch.security.JwtUserId;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
@@ -29,14 +30,14 @@ public class DispatchService {
 
     public DispatchResponse assign(long shipmentId, long partnerUserId, Jwt adminJwt) {
         identityServiceClient.requireDeliveryPartner(partnerUserId, adminJwt.getTokenValue());
-        shipmentServiceClient.verifyShipmentExists(shipmentId, adminJwt.getTokenValue());
-        return commandService.assign(shipmentId, partnerUserId, adminJwt);
+        ShipmentDetailsResponse shipment = shipmentServiceClient.getShipment(shipmentId, adminJwt.getTokenValue());
+        return commandService.assign(shipment, partnerUserId, adminJwt);
     }
 
     public DispatchResponse reassign(long shipmentId, long partnerUserId, String reason, Jwt adminJwt) {
         identityServiceClient.requireDeliveryPartner(partnerUserId, adminJwt.getTokenValue());
-        shipmentServiceClient.verifyShipmentExists(shipmentId, adminJwt.getTokenValue());
-        return commandService.reassign(shipmentId, partnerUserId, reason, adminJwt);
+        ShipmentDetailsResponse shipment = shipmentServiceClient.getShipment(shipmentId, adminJwt.getTokenValue());
+        return commandService.reassign(shipment, partnerUserId, reason, adminJwt);
     }
 
     public DispatchResponse cancel(long shipmentId, String reason) {

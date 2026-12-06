@@ -10,6 +10,7 @@ public record DispatchResponse(
         DispatchStatus status,
         Long currentPartnerId,
         String lastChangeReason,
+        ShipmentDetailsSummary shipment,
         Instant createdAt,
         Instant updatedAt) {
 }

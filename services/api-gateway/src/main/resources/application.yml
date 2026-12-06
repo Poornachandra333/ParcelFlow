@@ -1,0 +1,89 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  main:
+    web-application-type: reactive
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 4s
+          routes:
+            - id: identity-auth
+              uri: ${IDENTITY_UPSTREAM_URL:http://identity-service:8081}
+              predicates:
+                - Path=/api/auth/**
+            - id: identity-admin-users
+              uri: ${IDENTITY_UPSTREAM_URL:http://identity-service:8081}
+              predicates:
+                - Path=/api/admin/users/**
+            - id: shipment-customer
+              uri: ${SHIPMENT_UPSTREAM_URL:http://shipment-service:8082}
+              predicates:
+                - Path=/api/shipments/**
+            - id: shipment-admin
+              uri: ${SHIPMENT_UPSTREAM_URL:http://shipment-service:8082}
+              predicates:
+                - Path=/api/admin/shipments/**
+            - id: pricing
+              uri: ${PRICING_UPSTREAM_URL:http://pricing-service:8083}
+              predicates:
+                - Path=/api/pricing/**
+            - id: dispatch-admin
+              uri: ${DISPATCH_UPSTREAM_URL:http://dispatch-service:8084}
+              predicates:
+                - Path=/api/admin/dispatch/**,/api/admin/partners/**
+            - id: dispatch-partner
+              uri: ${DISPATCH_UPSTREAM_URL:http://dispatch-service:8084}
+              predicates:
+                - Path=/api/partner/**
+            - id: tracking
+              uri: ${TRACKING_UPSTREAM_URL:http://tracking-service:8085}
+              predicates:
+                - Path=/api/tracking/**
+            - id: accountability-admin
+              uri: ${ACCOUNTABILITY_UPSTREAM_URL:http://accountability-service:8086}
+              predicates:
+                - Path=/api/accountability/disputes/**
+            - id: accountability
+              uri: ${ACCOUNTABILITY_UPSTREAM_URL:http://accountability-service:8086}
+              predicates:
+                - Path=/api/accountability/shipments/**
+            - id: notification-admin
+              uri: ${NOTIFICATION_UPSTREAM_URL:http://notification-service:8087}
+              predicates:
+                - Path=/api/admin/notifications/**
+            - id: notifications
+              uri: ${NOTIFICATION_UPSTREAM_URL:http://notification-service:8087}
+              predicates:
+                - Path=/api/notifications/**
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - ${CUSTOMER_PORTAL_ORIGIN:http://localhost:5173}
+              - ${ADMIN_PORTAL_ORIGIN:http://localhost:5174}
+              - ${PARTNER_PORTAL_ORIGIN:http://localhost:5175}
+            allowedMethods:
+              - GET
+              - POST
+              - PATCH
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders:
+              - Authorization
+              - Content-Type
+            allowCredentials: false
+            maxAge: 1800
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

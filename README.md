@@ -1,188 +1,154 @@
 # ParcelFlow
 
-ParcelFlow is a distributed logistics and shipment-booking platform. Customers can register and authenticate, request transparent shipment quotes, book shipments, and retrieve only their own bookings. Administrators can review shipments, onboard verified delivery-partner profiles, and manage auditable dispatch assignments.
+ParcelFlow is a distributed logistics platform for booking shipments, calculating indicative prices, assigning delivery partners, recording shipment milestones, and managing delivery accountability. It is organized as independently deployable Spring Boot services with a JavaScript/React portal for each user role.
 
-## Current implementation
+## What is implemented
 
-| Component | Status | Local port | Data store |
+| Component | Responsibility | Port (local) | Storage |
 | --- | --- | ---: | --- |
-| Identity Service | Implemented | 8081 | MySQL 8 `identity_db` |
-| Shipment Service | Implemented | 8082 | MySQL 8 `shipment_db` |
-| Pricing Service | Implemented | 8083 | Configuration only; quotes are not persisted |
-| Dispatch Service | Implemented | 8084 | MySQL 8 `dispatch_db` |
-| Tracking history, accountability/audit, notifications, API gateway | Planned | — | — |
-| JavaScript/React customer, admin, delivery partner web applications | Planned | — | — |
+| Identity Service | Customer registration, login, signed JWTs, identity lookup for administrators | 8081 | MySQL 8 `identity_db` |
+| Shipment Service | Shipment booking and customer/admin shipment queries | 8082 | MySQL 8 `shipment_db` |
+| Pricing Service | Environment-configurable zone and weight quotes | 8083 | Stateless |
+| Dispatch Service | Partner profiles, verification, assignments and assignment history | 8084 | MySQL 8 `dispatch_db` |
+| Tracking Service | Authorized shipment timeline and partner status events | 8085 | MySQL 8 `tracking_db` |
+| Accountability Service | Hashed one-time delivery codes, proof metadata, disputes and audit records | 8086 | MySQL 8 `accountability_db` |
+| Notification Service | In-app notifications and partner-triggered shipment updates | 8087 | MySQL 8 `notification_db` |
+| API Gateway | Routes APIs and applies the portal-origin CORS allowlist | 8088 (host) | Stateless |
+| Customer Portal | Customer registration, quotes, booking, shipment list, tracking and inbox | 5173 | Browser session |
+| Admin Portal | Shipment operations, partner onboarding/dispatch, disputes and notifications | 5174 | Browser session |
+| Delivery Partner Portal | Assignments, shipment details, tracking events, delivery code/proof and inbox | 5175 | Browser session |
 
-The implemented services are separate Spring Boot applications with independent Maven builds and service-owned databases where persistence is needed. The Gateway directory remains a placeholder. No web applications, Kafka, or Redis have been implemented.
+These are implemented code paths, not a claim of production deployment. Maven packaging and portal builds have been verified; live MySQL, Docker Compose startup, and cross-service browser/API flows still require runtime verification in an environment with Docker and configured credentials.
 
-## Customer workflow today
+## Architecture and security
 
-1. Register a customer account and log in through Identity Service.
-2. Receive an HS256 access token containing the account ID (`uid`), role array (`roles`), issuer, subject, and expiration.
-3. Request an indicative price quote from Pricing Service using package weight, a configured delivery zone, and delivery speed.
-4. Submit shipment recipient, address, package, and weight details to Shipment Service.
-5. Receive a generated tracking number and `CREATED` booking status, then list or retrieve only owned shipments.
+- Each stateful service owns its schema, Flyway history, and application database account. No service reads another service's tables.
+- Identity issues HS256 JWTs with issuer `parcelflow-identity`, numeric `uid`, and a `roles` string array. Downstream APIs validate signatures, issuer and expiration. IDs and roles come only from the verified token.
+- Public registration creates `CUSTOMER` accounts only. Privileged roles require trusted provisioning; Dispatch separately verifies partner eligibility and activation.
+- Customers can only access their own shipments. Admin APIs are role-protected, and partner actions are scoped to active assignments.
+- Passwords are BCrypt hashes. The Accountability Service stores delivery-code hashes, enforces expiry and attempt limits, and requires a verified code before tracking can become `DELIVERED`.
+- The Gateway routes requests but does not replace service-level authorization. Its CORS allowlist is configured for the three local portals.
+- The browser stores access tokens in `sessionStorage`; production deployments should assess a same-site secure-cookie/BFF design and stronger XSS controls.
+- The current notification service is an in-app inbox; it does not send email or SMS. Proof records are metadata only; no photo/file upload is implemented.
 
-Administrators can list and retrieve shipments, register an existing `DELIVERY_PARTNER` identity in Dispatch, review/verify the partner profile, assign shipments, and inspect assignment history. Delivery partners can see only their own assignments and accept or reject a current assignment. Public registration always assigns `CUSTOMER`; administrative and delivery-partner identities require a trusted provisioning process.
+See [architecture](docs/architecture.md) and [workflows](docs/workflows.md) for boundaries, authorization and current limitations.
 
 ## Technology
 
-- Java 21, Spring Boot 3.5, Maven
-- Spring Web, Spring Security OAuth2 Resource Server, Spring Data JPA / Hibernate
-- MySQL 8 only, with Flyway migrations and one database per service
-- Spring Boot Actuator health endpoints
-- BCrypt password hashing and HS256 JWTs
-- Dispatch uses bounded REST calls to Identity and Shipment; no shared tables, service registry, or Kafka dependency
+- Java 21, Spring Boot 3.5, Maven, Spring Security, Spring Data JPA/Hibernate
+- MySQL 8, MySQL Connector/J and Flyway
+- JWT resource-server validation and BCrypt password hashing
+- Spring Cloud Gateway
+- JavaScript, React, Vite, Tailwind CSS and Nginx
+- Dockerfiles and a Docker Compose foundation; Kafka and Redis are not dependencies
 
-## APIs
+## Prerequisites
 
-### Identity Service (`http://localhost:8081`)
+- Java 21 and Maven 3.9+
+- Node.js 20+ and npm for portal development
+- MySQL 8 for running stateful services outside Compose, or Docker Engine with Compose for the full local stack
 
-| Method | Path | Access |
-| --- | --- | --- |
-| `POST` | `/api/auth/register` | Public; creates a CUSTOMER |
-| `POST` | `/api/auth/login` | Public |
-| `GET` | `/api/auth/me` | Authenticated |
-| `GET` | `/api/admin/users/{id}` | ADMIN; minimal identity role lookup for Dispatch |
-| `GET` | `/actuator/health` | Public |
+Never use PostgreSQL. Do not put database passwords or JWT secrets in source files or commit `.env`.
 
-### Shipment Service (`http://localhost:8082`)
+## Local configuration
 
-| Method | Path | Access |
-| --- | --- | --- |
-| `POST` | `/api/shipments` | CUSTOMER |
-| `GET` | `/api/shipments` | CUSTOMER; own records only |
-| `GET` | `/api/shipments/{id}` | CUSTOMER; own record only |
-| `GET` | `/api/admin/shipments` | ADMIN |
-| `GET` | `/api/admin/shipments/{id}` | ADMIN |
-| `GET` | `/actuator/health` | Public |
+### Full stack with Docker Compose
 
-Shipment creation accepts `recipientFullName`, `recipientPhoneNumber`, `pickupAddress`, `deliveryAddress`, `packageDescription`, and `packageWeightKg`. Ownership is taken from the verified JWT, never from request data.
+1. Copy `.env.example` to `.env`.
+2. Replace every placeholder with independently generated, high-entropy values. Use a JWT secret with at least 32 random bytes; each database password and the MySQL root password must contain at least 32 letters, digits, underscores, or hyphens.
+3. Keep `.env` local; it is ignored by Git.
+4. Start the stack:
 
-### Pricing Service (`http://localhost:8083`)
+   ```powershell
+   docker compose up --build -d
+   ```
 
-| Method | Path | Access |
-| --- | --- | --- |
-| `POST` | `/api/pricing/quote` | CUSTOMER |
-| `GET` | `/actuator/health` | Public |
+Compose provisions six service-owned schemas and users in MySQL 8, applies Flyway migrations during service startup, and retains data in the `parcelflow-mysql-data` volume. Use `docker compose down` to stop it. Do not use `docker compose down -v` unless you deliberately intend to delete the database volume.
 
-Quotes show base, weight, zone, and delivery-speed charges. Initial INR pricing values are environment-configurable. The service uses zone bands, not real map distance, and does not persist quotes or require a database.
+Check service health through the Gateway at `http://localhost:8088/actuator/health` and individual services on ports 8081–8087. The Gateway and all service health endpoints expose health only. Compose maps the Gateway's internal port 8080 to host port 8088.
 
-### Dispatch Service (`http://localhost:8084`)
+The database provisioner is idempotent for schemas, but it sets each service account password from the current `.env` values on startup. Keep those values stable for an existing local data volume or coordinate a credential rotation.
 
-| Method | Path | Access |
-| --- | --- | --- |
-| `POST` | `/api/admin/partners` | ADMIN; register a DELIVERY_PARTNER identity as PENDING |
-| `GET` | `/api/admin/partners` | ADMIN |
-| `POST` | `/api/admin/partners/{userId}/verify` | ADMIN |
-| `POST` | `/api/admin/partners/{userId}/reject` | ADMIN |
-| `POST` | `/api/admin/partners/{userId}/activate` / `/deactivate` | ADMIN |
-| `POST` | `/api/admin/dispatch/{shipmentId}/assign` | ADMIN |
-| `POST` | `/api/admin/dispatch/{shipmentId}/reassign` | ADMIN; reason required |
-| `POST` | `/api/admin/dispatch/{shipmentId}/cancel` | ADMIN; reason required |
-| `GET` | `/api/admin/dispatch` and `/api/admin/dispatch/{shipmentId}` | ADMIN |
-| `GET` | `/api/admin/dispatch/{shipmentId}/history` | ADMIN |
-| `GET` | `/api/partner/assignments` and `/api/partner/assignments/{id}` | DELIVERY_PARTNER; own assignments only |
-| `POST` | `/api/partner/assignments/{id}/accept` / `/reject` | DELIVERY_PARTNER; reject requires a reason |
-| `GET` | `/actuator/health` | Public |
+### Individual local services
 
-Dispatch verifies partner role through Identity and shipment existence through Shipment's admin API. It forwards the validated admin bearer token and stores only opaque user/shipment IDs in its own database.
+For running services outside Compose, provision `identity_db`, `shipment_db`, `dispatch_db`, `tracking_db`, `accountability_db`, and `notification_db` in a local MySQL 8 instance. Create one application account per database with privileges limited to that schema and the DDL privileges required by Flyway. Configure the service-specific variables shown in each service README.
 
-## Local prerequisites
+Generate one shared `IDENTITY_JWT_SECRET` for all services, set `IDENTITY_JWT_ISSUER=parcelflow-identity`, and supply both through process environment variables. The same secret must be used by Identity and every token-consuming service. See the service guides for ports, variables and local launch commands.
 
-- Java 21
-- Maven 3.9+
-- MySQL 8
-- Windows PowerShell examples below; no `.env` file is required.
+## Build and checks
 
-Create `identity_db` / `identity_app`, `shipment_db` / `shipment_app`, and `dispatch_db` / `dispatch_app` in local MySQL using the service-specific guides. The Pricing Service is stateless and has no database. Preserve existing databases and never use production credentials for local development.
-
-For each application user, grant privileges only on its own database. The user needs the schema privileges listed in that service's README so Flyway can apply migrations.
-
-## Build
-
-From the repository root:
+From the repository root, package each Java service without running tests:
 
 ```powershell
-mvn '-Dmaven.test.skip=true' -f services/identity-service/pom.xml clean package
-mvn '-Dmaven.test.skip=true' -f services/shipment-service/pom.xml clean package
-mvn '-Dmaven.test.skip=true' -f services/pricing-service/pom.xml clean package
-mvn '-Dmaven.test.skip=true' -f services/dispatch-service/pom.xml clean package
+$services = @(
+  'identity-service', 'shipment-service', 'pricing-service', 'dispatch-service',
+  'tracking-service', 'accountability-service', 'notification-service', 'api-gateway'
+)
+foreach ($service in $services) {
+  mvn.cmd -DskipTests package -f "services\$service\pom.xml"
+  if ($LASTEXITCODE -ne 0) { throw "Build failed: $service" }
+}
 ```
 
-Tests are intentionally skipped; this repository does not include JUnit, Mockito, or Testcontainers.
-
-## Configure and run locally
-
-Use the same JWT secret and issuer in both services. Keep the secret in process environment only; do not save it in source, shell transcripts, or `.env` files.
-
-In a PowerShell session, enter the database passwords using secure prompts and generate one shared local signing secret:
+Build and run the focused role-access checks for each portal:
 
 ```powershell
-$secureIdentityPassword = Read-Host 'Identity MySQL password' -AsSecureString
-$env:IDENTITY_DB_USERNAME = 'identity_app'
-$env:IDENTITY_DB_PASSWORD = (New-Object System.Net.NetworkCredential('', $secureIdentityPassword)).Password
-$env:IDENTITY_DB_URL = 'jdbc:mysql://127.0.0.1:3306/identity_db'
-
-$secureShipmentPassword = Read-Host 'Shipment MySQL password' -AsSecureString
-$env:SHIPMENT_DB_USERNAME = 'shipment_app'
-$env:SHIPMENT_DB_PASSWORD = (New-Object System.Net.NetworkCredential('', $secureShipmentPassword)).Password
-$env:SHIPMENT_DB_URL = 'jdbc:mysql://127.0.0.1:3306/shipment_db'
-
-$secureDispatchPassword = Read-Host 'Dispatch MySQL password' -AsSecureString
-$env:DISPATCH_DB_USERNAME = 'dispatch_app'
-$env:DISPATCH_DB_PASSWORD = (New-Object System.Net.NetworkCredential('', $secureDispatchPassword)).Password
-$env:DISPATCH_DB_URL = 'jdbc:mysql://127.0.0.1:3306/dispatch_db'
-
-$randomBytes = New-Object byte[] 32
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$rng.GetBytes($randomBytes)
-$env:IDENTITY_JWT_SECRET = [Convert]::ToBase64String($randomBytes)
-[Array]::Clear($randomBytes, 0, $randomBytes.Length)
-$rng.Dispose()
-$env:IDENTITY_JWT_ISSUER = 'parcelflow-identity'
+foreach ($portal in @('customer-portal', 'admin-portal', 'delivery-partner-portal')) {
+  npm.cmd ci --prefix "frontend\$portal"
+  if ($LASTEXITCODE -ne 0) { throw "Install failed: $portal" }
+  npm.cmd run build --prefix "frontend\$portal"
+  if ($LASTEXITCODE -ne 0) { throw "Build failed: $portal" }
+  npm.cmd test --prefix "frontend\$portal"
+  if ($LASTEXITCODE -ne 0) { throw "Tests failed: $portal" }
+}
 ```
 
-Start each JAR in a child process from that same PowerShell session so they inherit identical environment values:
+The backend has no JUnit, Mockito, or Testcontainers suite. Passing a package/build is not evidence that MySQL migrations, external service calls, or the full UI workflow work at runtime.
 
-```powershell
-Start-Process java -ArgumentList '-jar', 'C:\Projects\ParcelFlow\services\identity-service\target\identity-service-0.1.0-SNAPSHOT.jar' -WorkingDirectory 'C:\Projects\ParcelFlow\services\identity-service'
-Start-Process java -ArgumentList '-jar', 'C:\Projects\ParcelFlow\services\shipment-service\target\shipment-service-0.1.0-SNAPSHOT.jar' -WorkingDirectory 'C:\Projects\ParcelFlow\services\shipment-service'
-Start-Process java -ArgumentList '-jar', 'C:\Projects\ParcelFlow\services\pricing-service\target\pricing-service-0.1.0-SNAPSHOT.jar' -WorkingDirectory 'C:\Projects\ParcelFlow\services\pricing-service'
-Start-Process java -ArgumentList '-jar', 'C:\Projects\ParcelFlow\services\dispatch-service\target\dispatch-service-0.1.0-SNAPSHOT.jar' -WorkingDirectory 'C:\Projects\ParcelFlow\services\dispatch-service'
-```
+## Current API surface
 
-Verify health:
+All API paths are available through the Gateway at `http://localhost:8088` and directly on the service ports.
 
-```powershell
-Invoke-RestMethod http://localhost:8081/actuator/health
-Invoke-RestMethod http://localhost:8082/actuator/health
-Invoke-RestMethod http://localhost:8083/actuator/health
-Invoke-RestMethod http://localhost:8084/actuator/health
-```
+| Service | API |
+| --- | --- |
+| Identity | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, admin-only `GET /api/admin/users/{id}` |
+| Shipment | `POST /api/shipments`, `GET /api/shipments`, `GET /api/shipments/{id}`, admin-only `GET /api/admin/shipments[/{id}]` |
+| Pricing | Customer-only `POST /api/pricing/quote` |
+| Dispatch | Admin partner onboarding/verification and shipment assign/reassign/cancel under `/api/admin/partners` and `/api/admin/dispatch`; own assignment reads and accept/reject under `/api/partner/assignments` |
+| Tracking | Authorized `GET /api/tracking/shipments/{shipmentId}`; assigned partner `POST /api/tracking/shipments/{shipmentId}/events` |
+| Accountability | Delivery code, proof metadata and disputes under `/api/accountability`; admin dispute review |
+| Notifications | User inbox at `/api/notifications`; admin inbox at `/api/admin/notifications`; partner updates are checked against active Dispatch and Tracking records |
 
-The first startup runs each service's Flyway migration and validates its schema with Hibernate. Each service fails startup if required database credentials or the signing secret are absent. Closing the PowerShell session does not stop child services on Windows, but the environment variables are not persisted for later restarts; regenerate a shared secret and reconfigure both services together when restarting.
-
-## Container images
-
-Each implemented service has a runtime-only, non-root Dockerfile. Pricing requires only its JWT and pricing environment variables; the other services expect an externally managed MySQL 8 instance. There is intentionally no Compose stack: database credentials, existing MySQL ownership, and shared-secret initialization must be configured explicitly rather than embedded in a local stack.
+See service READMEs for request fields and role requirements.
 
 ## Known limitations and next work
 
-- Shipment listing is currently unpaginated; add bounded pagination before large-scale use.
-- No CORS policy is configured. A browser frontend on another origin will need a narrowly allowlisted policy.
-- Local application-user database grants include Flyway schema privileges. Production deployments should separate migration and runtime credentials.
-- There is no automated test suite yet. Source compilation and packaging do not verify database migrations or service-to-service runtime behavior.
-- Pricing uses illustrative zone-based values, not a live carrier tariff or geospatial distance service.
-- Dispatch onboarding requires an existing Identity account with the `DELIVERY_PARTNER` role; public self-registration cannot grant that role.
-- Tracking history, notifications, accountability/audit, API gateway, frontend applications, deployment orchestration, Kafka, and Redis remain planned.
+- No live runtime, deployment or cross-service end-to-end verification is claimed in this environment.
+- Pricing uses configurable delivery zones rather than live carrier tariffs or map distance; quotes are not persisted.
+- Identity role provisioning for ADMIN and DELIVERY_PARTNER remains a trusted operational task.
+- Accountability proof is metadata only; OTP delivery is returned to the authenticated customer API caller, not sent through an external channel.
+- Notifications are in-app only. There is no email/SMS provider, Kafka or Redis.
+- Portals are functional foundations, not a polished production UI. There is no browser end-to-end suite.
+- Production hardening still needs secrets management, database migration/runtime account separation, rate limiting, structured observability, backup/restore drills, and an external identity/role-provisioning process.
 
-## Suggested next phases
+## Repository layout
 
-1. Add focused automated verification for APIs, authorization, state transitions, and database migrations without committing credentials.
-2. Run an end-to-end local flow with MySQL and real Identity/Shipment service tokens.
-3. Add tracking events and operational accountability/audit with clear ownership and retention.
-4. Build a JavaScript/React customer experience; configure narrowly scoped CORS for its development origin.
-5. Add notifications and an API gateway when deployment needs justify them; evaluate Kafka and Redis as explicit requirements emerge.
-
-See [architecture](docs/architecture.md), [workflows](docs/workflows.md), the [Identity Service guide](services/identity-service/README.md), [Shipment Service guide](services/shipment-service/README.md), [Pricing Service guide](services/pricing-service/README.md), and [Dispatch Service guide](services/dispatch-service/README.md).
+```text
+services/
+  identity-service/
+  shipment-service/
+  pricing-service/
+  dispatch-service/
+  tracking-service/
+  accountability-service/
+  notification-service/
+  api-gateway/
+frontend/
+  shared/
+  customer-portal/
+  admin-portal/
+  delivery-partner-portal/
+docker/mysql/
+docs/
+compose.yaml
+```

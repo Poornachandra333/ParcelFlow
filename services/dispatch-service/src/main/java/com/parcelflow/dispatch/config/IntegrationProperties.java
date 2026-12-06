@@ -11,16 +11,17 @@ public record IntegrationProperties(
         String identityServiceUrl,
         String shipmentServiceUrl,
         Duration connectTimeout,
-        Duration readTimeout) {
+        Duration readTimeout,
+        boolean allowInternalHttp) {
 
     public IntegrationProperties {
-        validateBaseUrl(identityServiceUrl, "IDENTITY_SERVICE_URL");
-        validateBaseUrl(shipmentServiceUrl, "SHIPMENT_SERVICE_URL");
+        validateBaseUrl(identityServiceUrl, "IDENTITY_SERVICE_URL", allowInternalHttp);
+        validateBaseUrl(shipmentServiceUrl, "SHIPMENT_SERVICE_URL", allowInternalHttp);
         validateTimeout(connectTimeout, "SERVICE_CLIENT_CONNECT_TIMEOUT");
         validateTimeout(readTimeout, "SERVICE_CLIENT_READ_TIMEOUT");
     }
 
-    private static void validateBaseUrl(String value, String propertyName) {
+    private static void validateBaseUrl(String value, String propertyName, boolean allowInternalHttp) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(propertyName + " must be a valid service base URL");
         }
@@ -35,13 +36,14 @@ public record IntegrationProperties(
                 .toLowerCase(Locale.ROOT);
         boolean localHttp = "http".equals(scheme)
                 && ("localhost".equals(host) || "127.0.0.1".equals(host) || "::1".equals(host));
+        boolean explicitlyAllowedInternalHttp = allowInternalHttp && "http".equals(scheme);
         if (uri.getHost() == null
                 || uri.getUserInfo() != null
                 || uri.getQuery() != null
                 || uri.getFragment() != null
-                || !("https".equals(scheme) || localHttp)) {
+                || !("https".equals(scheme) || localHttp || explicitlyAllowedInternalHttp)) {
             throw new IllegalArgumentException(
-                    propertyName + " must use HTTPS except for loopback HTTP development URLs");
+                    propertyName + " must use HTTPS except for loopback or explicitly enabled internal HTTP");
         }
     }
 
