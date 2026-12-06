@@ -12,7 +12,7 @@
 8. Open and review disputes through the customer accountability endpoints. Review updates and audit data are stored by Accountability.
 9. Read and mark in-app notifications through `/api/notifications`.
 
-The customer portal provides registration/login, quote and booking forms, shipment list/details, timeline display, dispute and delivery-code interactions, and notifications. It is a frontend foundation; live cross-service completion has not been verified.
+The customer portal provides registration/login, quote and booking forms, shipment list/details, timeline display, dispute and delivery-code interactions, and notifications. Local browser verification confirmed registration, login, shipment booking, and shipment detail display; the API workflow also confirmed quote, ownership enforcement, tracking, delivery-code, and notification behavior. Dispute handling is implemented but was not part of the end-to-end verification.
 
 ## Administrator
 
@@ -50,3 +50,9 @@ Gateway: routing and CORS, not business authorization
 ```
 
 These are synchronous REST interactions. There is no Kafka/Redis event stream, automatic retry, email/SMS delivery, real-time GPS feed, carrier integration, or atomic transaction spanning services.
+
+## Local verification record
+
+The local run recorded on 2026-12-06 used synthetic identities and shipment data. It verified all eight backend health endpoints, MySQL 8 and six Flyway-managed schemas, and browser login/navigation for Customer, Admin, and Delivery Partner roles. The end-to-end API flow completed customer registration/login, quote, shipment creation and cross-customer access denial, partner onboarding/verification, assignment and acceptance, pickup/transit/out-for-delivery/delivered events, delivery-code verification, proof metadata, dispatch history, and customer notification delivery.
+
+This is a manual local verification record, not a production deployment claim. The browser test did not automate every portal feature; specifically, customer/admin dispute resolution and production email/SMS delivery were not verified.

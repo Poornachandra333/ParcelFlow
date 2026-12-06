@@ -16,6 +16,8 @@ Customer, Admin, Delivery Partner portals
 
 The arrows describe HTTP integrations, not shared transactions. Each stateful service owns its schema, Flyway migrations, and application database user. No service reads another service's tables.
 
+The local Compose deployment was manually verified on 2026-12-06 using synthetic data. All eight backend health endpoints returned `UP`, MySQL 8 and the six stateful schemas were healthy/migrated, all three portals were reachable and authenticated, and the customer-to-delivery REST workflow completed. This is local runtime evidence, not a production deployment or security certification.
+
 ## Service responsibilities
 
 | Service | Port | Owns | Database |
@@ -73,18 +75,18 @@ Flyway owns schema creation and Hibernate validates mappings (`ddl-auto: validat
 
 ## Ports and health
 
-| Component | Port | Health endpoint |
-| --- | ---: | --- |
-| Identity | 8081 | `/actuator/health` |
-| Shipment | 8082 | `/actuator/health` |
-| Pricing | 8083 | `/actuator/health` |
-| Dispatch | 8084 | `/actuator/health` |
-| Tracking | 8085 | `/actuator/health` |
-| Accountability | 8086 | `/actuator/health` |
-| Notification | 8087 | `/actuator/health` |
-| Gateway | 8088 on host | `/actuator/health` |
+| Component | Port | Compose host exposure | Health endpoint |
+| --- | ---: | --- | --- |
+| Identity | 8081 (container) | Internal only | `/actuator/health` |
+| Shipment | 8082 (container) | Internal only | `/actuator/health` |
+| Pricing | 8083 (container) | Internal only | `/actuator/health` |
+| Dispatch | 8084 (container) | Internal only | `/actuator/health` |
+| Tracking | 8085 (container) | Internal only | `/actuator/health` |
+| Accountability | 8086 (container) | Internal only | `/actuator/health` |
+| Notification | 8087 (container) | Internal only | `/actuator/health` |
+| Gateway | 8080 (container) | 8088 | `/actuator/health` |
 
-The Gateway maps host port 8088 to container port 8080 because port 8080 may be occupied on the local Windows development machine.
+Compose publishes only the Gateway and three portal containers to the host. Backend health probes run inside their containers; callers on the host use the Gateway at `http://localhost:8088`.
 
 ## Technology
 
@@ -103,6 +105,6 @@ The Gateway maps host port 8088 to container port 8080 because port 8080 may be 
 - The delivery code is returned to the authenticated customer caller; no SMS/email sender exists.
 - Proof is metadata only; there is no file upload or object storage.
 - Notifications are in-app only. A partner portal explicitly requests one after saving a tracking event.
-- The portals are working product foundations; no browser end-to-end or live integration flow has been verified here.
-- Code packaging and frontend builds do not prove MySQL connectivity, Flyway startup, Compose health, or multi-service behavior.
+- A local customer-to-delivery workflow was manually verified, but no browser end-to-end automation suite or production environment is provided.
+- Build success alone does not prove MySQL connectivity, Flyway startup, Compose health, or multi-service behavior; the verification record above describes the local runtime checks actually performed.
 - Production still needs operational role provisioning, external secret management, rate limiting, structured observability, backup/restore drills and production-grade browser/session protections.

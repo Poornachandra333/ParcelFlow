@@ -62,7 +62,7 @@ services:
       database-provisioner:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8081/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/actuator/health"]
       interval: 10s
       timeout: 4s
       retries: 12
@@ -84,7 +84,7 @@ services:
       database-provisioner:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8082/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/actuator/health"]
       interval: 10s
       timeout: 4s
       retries: 12
@@ -100,7 +100,7 @@ services:
       IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-parcelflow-identity}
     networks: [backend]
     healthcheck:
-      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8083/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8083/actuator/health"]
       interval: 10s
       timeout: 4s
       retries: 12
@@ -129,7 +129,7 @@ services:
       shipment-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8084/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8084/actuator/health"]
       interval: 10s
       timeout: 4s
       retries: 12
@@ -161,7 +161,7 @@ services:
       accountability-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8085/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8085/actuator/health"]
       interval: 10s
       timeout: 4s
       retries: 12
@@ -190,7 +190,7 @@ services:
       dispatch-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8086/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8086/actuator/health"]
       interval: 10s
       timeout: 4s
       retries: 12
@@ -222,7 +222,7 @@ services:
       tracking-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8087/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8087/actuator/health"]
       interval: 10s
       timeout: 4s
       retries: 12
@@ -263,7 +263,7 @@ services:
       notification-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
       interval: 10s
       timeout: 4s
       retries: 12
