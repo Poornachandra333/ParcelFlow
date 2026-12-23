@@ -10,7 +10,7 @@ GitHub Pages builds the actual three React/Vite portal applications from the fro
 - Admin Portal: existing frontend/admin-portal application.
 - Delivery Partner Portal: existing frontend/delivery-partner-portal application.
 
-The same API calls used by those screens are intercepted in simulation mode by simulation/src/mock-api.js. The adapter implements the routes and response DTO shapes consumed by the portals and persists demo data in browser localStorage. The active login token remains in sessionStorage, matching the existing frontend session behavior.
+The same API calls used by those screens are intercepted in simulation mode by the adapter implementation in frontend/shared/simulation-api.js. The simulation/src/mock-api.js entry re-exports it. Keeping the implementation in frontend/shared also preserves the existing frontend Docker build context. The adapter implements the routes and response DTO shapes consumed by the portals and persists demo data in browser localStorage. The active login token remains in sessionStorage, matching the existing frontend session behavior.
 
 ## Publish on GitHub Pages
 

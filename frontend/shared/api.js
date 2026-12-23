@@ -1,5 +1,5 @@
 import axios from "axios";
-import { createSimulationAdapter } from "../../simulation/src/mock-api.js";
+import { createSimulationAdapter } from "./simulation-api.js";
 
 const TOKEN_KEY = "parcelflow-access-token";
 
