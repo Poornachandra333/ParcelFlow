@@ -67,8 +67,6 @@ export function CustomerRegistrationPage() {
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (user) return <Navigate to="/" replace />;
-
   async function submit(event) {
     event.preventDefault();
     setError("");
