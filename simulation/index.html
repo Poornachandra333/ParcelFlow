@@ -67,6 +67,19 @@
     footer { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 54px; padding: 22px 0 28px; border-top: 1px solid var(--line); color: #75858e; font-size: 11px; }
     footer a { color: #41606d; font-weight: 700; }
     footer a:hover { color: var(--teal); }
+    .footer-actions { display: inline-flex; align-items: center; gap: 14px; }
+    .reset-control {
+      width: 30px; height: 30px; display: inline-grid; place-items: center;
+      padding: 0; border: 1px solid #cbd7dc; border-radius: 50%;
+      color: #61747e; background: transparent; cursor: pointer;
+      transition: color .15s ease, border-color .15s ease, background .15s ease;
+    }
+    .reset-control:hover { color: #a33a3a; border-color: #d8a4a4; background: #fff4f4; }
+    .reset-control:focus-visible { outline: 3px solid rgba(8, 127, 121, .25); outline-offset: 2px; }
+    .reset-control svg { width: 14px; height: 14px; }
+    @media (max-width: 600px) {
+      .footer-actions { width: 100%; justify-content: space-between; }
+    }
     @media (max-width: 850px) {
       .hero { padding: 58px 42px; }
       .portals { grid-template-columns: 1fr 1fr; }
@@ -176,8 +189,34 @@
 
     <footer>
       <span>© ParcelFlow · Logistics management</span>
-      <a href="https://github.com/Poornachandra333/ParcelFlow">Project source code ↗</a>
+      <div class="footer-actions">
+        <a href="https://github.com/Poornachandra333/ParcelFlow">Project source code ↗</a>
+        <button
+          class="reset-control"
+          type="button"
+          title="Reset ParcelFlow browser data"
+          aria-label="Reset ParcelFlow browser data"
+          onclick="resetParcelFlowData()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+        </button>
+      </div>
     </footer>
+    <script>
+      function resetParcelFlowData() {
+        const confirmed = window.confirm(
+          "Reset all ParcelFlow data stored in this browser? This will remove created accounts, shipments, partner profiles, dispatch assignments, tracking updates, disputes, and notifications, then restore the initial data."
+        );
+        if (!confirmed) return;
+
+        window.localStorage.removeItem("parcelflow-simulation-db-v1");
+        window.sessionStorage.removeItem("parcelflow-access-token");
+        window.location.reload();
+      }
+    </script>
   </main>
 </body>
 </html>
