@@ -1,4 +1,5 @@
 import axios from "axios";
+import { createSimulationAdapter } from "../../simulation/src/mock-api.js";
 
 const TOKEN_KEY = "parcelflow-access-token";
 
@@ -7,6 +8,11 @@ export const api = axios.create({
   timeout: 10000,
   headers: { "Content-Type": "application/json" },
 });
+
+// Real deployments use the HTTP backend. GitHub Pages sets VITE_SIMULATION=true.
+if (import.meta.env.VITE_SIMULATION === "true") {
+  api.defaults.adapter = createSimulationAdapter();
+}
 
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem(TOKEN_KEY);
