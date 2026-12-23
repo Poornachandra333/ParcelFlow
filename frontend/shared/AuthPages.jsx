@@ -61,7 +61,7 @@ export function LoginPage({ role, title, registerLink, registerLabel = "a custom
 }
 
 export function CustomerRegistrationPage() {
-  const { user, register } = useAuth();
+  const { register } = useAuth();
   const [form, setForm] = useState({ fullName: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -120,8 +120,6 @@ export function RoleRegistrationPage({ role }) {
   const successMessage = role === "ADMIN"
     ? "Administrator account created. You can now sign in to the Admin workspace."
     : "Delivery partner account created. Your application is now pending Admin verification. You can sign in, and an administrator must verify your profile before assigning shipments.";
-
-  if (user?.role === role) return <Navigate to="/" replace />;
 
   async function submit(event) {
     event.preventDefault();

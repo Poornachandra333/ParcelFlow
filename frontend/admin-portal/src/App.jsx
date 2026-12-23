@@ -148,7 +148,7 @@ function PartnersPage() {
   if (loading) return <LoadingState label="Loading partner profiles…" />;
   return (
     <>
-      <PageHeading title="Delivery partners" description="Register an existing DELIVERY_PARTNER identity for operational verification. This portal does not grant identity roles." />
+      <PageHeading title="Delivery partners" description="New delivery-partner signups appear below automatically as pending applications. Verify a partner before assigning shipments." />
       <Panel title="Add existing identity" className="max-w-2xl">
         <form className="flex flex-wrap items-end gap-3" onSubmit={register}>
           <Field label="Identity user ID" type="number" min="1" required value={identityUserId} onChange={(event) => setIdentityUserId(event.target.value)} className="min-w-52 flex-1" />
