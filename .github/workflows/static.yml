@@ -54,6 +54,7 @@ jobs:
       - name: Add the simulation home page and SPA fallbacks
         run: |
           cp simulation/index.html simulation/site/index.html
+          cp simulation/404.html simulation/site/404.html
           cp simulation/site/customer/index.html simulation/site/customer/404.html
           cp simulation/site/admin/index.html simulation/site/admin/404.html
           cp simulation/site/partner/index.html simulation/site/partner/404.html

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ParcelFlow</title></head>
+<body>
+  <p>Loading ParcelFlow portal…</p>
+  <script>
+    (function () {
+      const match = window.location.pathname.match(/^\/ParcelFlow\/(customer|admin|partner)(?:\/|$)/);
+      if (!match) {
+        window.location.replace("/ParcelFlow/");
+        return;
+      }
+      const portalUrl = "/ParcelFlow/" + match[1] + "/";
+      fetch(portalUrl)
+        .then(function (response) {
+          if (!response.ok) throw new Error("Portal page unavailable");
+          return response.text();
+        })
+        .then(function (html) {
+          document.open();
+          document.write(html);
+          document.close();
+        })
+        .catch(function () {
+          window.location.replace("/ParcelFlow/");
+        });
+    })();
+  </script>
+</body>
+</html>
