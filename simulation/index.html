@@ -57,6 +57,8 @@
     .portal h3 { margin: 18px 0 8px; font-size: 18px; letter-spacing: -.025em; color: var(--navy); }
     .portal p { margin: 0 0 22px; color: var(--muted); font-size: 13px; line-height: 1.7; }
     .portal-link { display: inline-flex; align-items: center; gap: 8px; margin-top: auto; color: var(--teal); font-size: 13px; font-weight: 800; }
+    .portal-links { display: grid; gap: 10px; margin-top: auto; }
+    .portal-links .portal-link { margin-top: 0; }
     .portal-link:hover { color: #075c57; }
     .features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
     .feature { padding: 17px 18px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.7); }
@@ -143,7 +145,10 @@
           </div>
           <h3>Administration</h3>
           <p>Oversee shipment activity, manage delivery-partner verification, coordinate dispatch, and handle customer cases.</p>
-          <a class="portal-link" href="./admin/login/">Access admin workspace <span aria-hidden="true">→</span></a>
+          <div class="portal-links">
+            <a class="portal-link" href="./admin/register/">Create an admin account <span aria-hidden="true">→</span></a>
+            <a class="portal-link" href="./admin/login/">Sign in to admin workspace <span aria-hidden="true">→</span></a>
+          </div>
         </article>
 
         <article class="portal">
@@ -152,7 +157,10 @@
           </div>
           <h3>Delivery operations</h3>
           <p>Review assigned shipments, update delivery progress, verify recipient codes, and record delivery confirmation.</p>
-          <a class="portal-link" href="./partner/login/">Access partner workspace <span aria-hidden="true">→</span></a>
+          <div class="portal-links">
+            <a class="portal-link" href="./partner/register/">Create a delivery partner account <span aria-hidden="true">→</span></a>
+            <a class="portal-link" href="./partner/login/">Sign in to delivery operations <span aria-hidden="true">→</span></a>
+          </div>
         </article>
       </div>
     </section>

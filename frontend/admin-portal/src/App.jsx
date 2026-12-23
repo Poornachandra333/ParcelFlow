@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import { api, getErrorMessage } from "../../shared/api";
-import { LoginPage } from "../../shared/AuthPages";
+import { LoginPage, RoleRegistrationPage } from "../../shared/AuthPages";
 import { useAuth } from "../../shared/auth";
 import {
   Button,
@@ -402,7 +402,8 @@ function ProfilePage() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage role="ADMIN" title="Operations administration" />} />
+      <Route path="/login" element={<LoginPage role="ADMIN" title="Operations administration" registerLink="/register" registerLabel="Create an admin account" />} />
+      <Route path="/register" element={<RoleRegistrationPage role="ADMIN" />} />
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
       <Route element={<ProtectedRoute roles={["ADMIN"]}><PortalLayout title="Admin" links={links} /></ProtectedRoute>}>
         <Route path="/" element={<AdminDashboardPage />} />

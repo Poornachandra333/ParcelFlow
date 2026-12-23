@@ -294,8 +294,25 @@ export function createSimulationAdapter() {
       }
       if (password.length < 12 || password.length > 72) reject(400, "Password must contain between 12 and 72 characters.");
       if (database.users.some((item) => item.email.toLowerCase() === email)) reject(409, "An account with this email already exists.");
-      const created = { id: database.nextIds.user++, fullName, email, password, role: "CUSTOMER" };
+      const role = String(body.role || "CUSTOMER").trim().toUpperCase();
+      if (!["CUSTOMER", "ADMIN", "DELIVERY_PARTNER"].includes(role)) {
+        reject(400, "Choose a supported ParcelFlow account role.");
+      }
+      const created = { id: database.nextIds.user++, fullName, email, password, role };
       database.users.push(created);
+      if (role === "DELIVERY_PARTNER") {
+        database.partners.push({
+          identityUserId: created.id,
+          displayName: created.fullName,
+          verificationStatus: "PENDING",
+          active: false,
+          verifiedByUserId: null,
+          verifiedAt: null,
+          rejectionReason: null,
+          createdAt: iso(),
+          updatedAt: iso()
+        });
+      }
       return respond(profile(created), 201);
     }
 

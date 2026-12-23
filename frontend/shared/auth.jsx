@@ -47,8 +47,8 @@ export function AuthProvider({ children }) {
     }
   }
 
-  async function register(fullName, email, password) {
-    return api.post("/api/auth/register", { fullName, email, password });
+  async function register(fullName, email, password, role = "CUSTOMER") {
+    return api.post("/api/auth/register", { fullName, email, password, role });
   }
 
   function logout() {
